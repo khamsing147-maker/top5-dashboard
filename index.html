@@ -1,0 +1,606 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Top5 Overview Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+  :root {
+    --bg:#f0f2f5; --card:#fff; --card-inner:#f7f8fa; --border:#e2e6ea;
+    --text:#1a2332; --text-muted:#6c7a8d;
+    --accent-left:#1e6feb; --accent-left-light:#e8f1fd;
+    --accent-right:#0e9e72; --accent-right-light:#e6f7f2;
+    --shadow:0 2px 12px rgba(0,0,0,.07); --radius:12px;
+    --font:'Segoe UI','Noto Sans Thai',sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);font-family:var(--font);color:var(--text);font-size:14px;min-height:100vh}
+  .header{background:linear-gradient(135deg,#0f1e36 0%,#1a3a6b 100%);color:#fff;padding:14px 24px 13px}
+  .header-top{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:10px}
+  .header h1{font-size:19px;font-weight:700;letter-spacing:.4px}
+  .header h1 span{color:#64b0ff}
+
+  /* ── Source bar ── */
+  .source-bar{display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap}
+  .sp-input-wrap{display:flex;flex:1;min-width:260px;gap:6px;align-items:center}
+  .sp-input{flex:1;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.28);border-radius:7px;color:#fff;padding:5px 10px;font-size:12px;font-family:var(--font);outline:none;transition:background .2s}
+  .sp-input::placeholder{color:rgba(255,255,255,.4)}
+  .sp-input:focus{background:rgba(255,255,255,.2);border-color:#64b0ff}
+  .btn-sp{background:#0078d4;color:#fff;border:none;border-radius:7px;padding:6px 14px;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap;transition:background .2s;display:flex;align-items:center;gap:5px}
+  .btn-sp:hover{background:#005fa3}
+  .btn-sp:disabled{background:#555;cursor:not-allowed}
+  .src-divider{color:rgba(255,255,255,.35);font-size:12px;padding:0 4px}
+  .upload-strip{display:flex;align-items:center;gap:7px;background:rgba(255,255,255,.08);border:1.5px dashed rgba(255,255,255,.28);border-radius:8px;padding:5px 12px;cursor:pointer;transition:background .2s;white-space:nowrap}
+  .upload-strip:hover,.upload-strip.drag-over{background:rgba(255,255,255,.16);border-color:#64b0ff}
+  .upload-strip svg{width:14px;height:14px;flex-shrink:0;opacity:.75}
+  .upload-strip .up-label{font-size:12px;color:#c8daf5}
+  .upload-strip .up-label strong{color:#64b0ff}
+  .upload-strip input{display:none}
+  .file-badge{display:none;align-items:center;gap:5px;background:rgba(14,158,114,.28);color:#4dffc4;border-radius:5px;padding:2px 10px;font-size:12px;font-weight:600}
+  .sp-status{font-size:11.5px;padding:3px 10px;border-radius:5px;font-weight:600;display:none}
+  .sp-status.loading{background:rgba(100,176,255,.2);color:#64b0ff;display:block}
+  .sp-status.error{background:rgba(255,100,100,.2);color:#ff8080;display:block}
+  .sp-status.ok{background:rgba(14,158,114,.25);color:#4dffc4;display:block}
+
+  /* filter bar */
+  .filter-bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  .filter-group{display:flex;align-items:center;gap:6px}
+  .filter-group label{font-size:12px;color:#a8c4e8;font-weight:500;white-space:nowrap}
+  .filter-group input[type="date"],.filter-group select{background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.22);border-radius:7px;color:#fff;padding:5px 10px;font-size:13px;font-family:var(--font);outline:none;cursor:pointer;transition:background .2s}
+  .filter-group input[type="date"]:hover,.filter-group select:hover{background:rgba(255,255,255,.2)}
+  .filter-group select option{background:#1a3a6b;color:#fff}
+  .btn-apply{background:#1e6feb;color:#fff;border:none;border-radius:7px;padding:6px 18px;font-size:13px;font-weight:600;cursor:pointer;transition:background .2s}
+  .btn-apply:hover{background:#1557cc}
+  .btn-clear{background:transparent;color:#a8c4e8;border:1px solid rgba(255,255,255,.22);border-radius:7px;padding:6px 14px;font-size:13px;cursor:pointer;transition:background .2s}
+  .btn-clear:hover{background:rgba(255,255,255,.1)}
+  .btn-reload{background:rgba(255,255,255,.1);color:#a8c4e8;border:1px solid rgba(255,255,255,.22);border-radius:7px;padding:6px 12px;font-size:13px;cursor:pointer;transition:background .2s}
+  .btn-reload:hover{background:rgba(255,255,255,.18)}
+
+  .main{padding:16px 20px 28px}
+  .columns{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  @media(max-width:900px){.columns{grid-template-columns:1fr}}
+
+  #debugBar{background:#fff8e1;border:1px solid #ffe082;border-radius:8px;padding:8px 14px;font-size:11.5px;color:#5d4037;margin-bottom:14px;display:none;line-height:1.9}
+  #debugBar code{background:#ffefc4;border-radius:3px;padding:1px 5px;font-size:11px;font-family:monospace}
+
+  .panel{background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);overflow:hidden}
+  .panel-header{padding:12px 16px;display:flex;align-items:center;gap:9px;border-bottom:1px solid var(--border)}
+  .panel-header.left{background:var(--accent-left-light);border-bottom-color:#c2d8f8}
+  .panel-header.right{background:var(--accent-right-light);border-bottom-color:#9ee0ca}
+  .panel-header h2{font-size:13.5px;font-weight:700}
+  .panel-header.left h2{color:#0b4db0}
+  .panel-header.right h2{color:#0b6e4e}
+  .dot{width:9px;height:9px;border-radius:50%;flex-shrink:0}
+  .dot-left{background:var(--accent-left)}
+  .dot-right{background:var(--accent-right)}
+  .kpi-row{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:11px 13px;background:var(--card-inner);border-bottom:1px solid var(--border)}
+  .kpi-card{background:var(--card);border-radius:8px;padding:10px 11px;text-align:center;box-shadow:0 1px 4px rgba(0,0,0,.06)}
+  .kpi-label{font-size:10px;color:var(--text-muted);font-weight:600;text-transform:uppercase;letter-spacing:.5px;margin-bottom:5px}
+  .kpi-value{font-size:23px;font-weight:700;line-height:1}
+  .kpi-value.left{color:var(--accent-left)}
+  .kpi-value.right{color:var(--accent-right)}
+  .kpi-value.neutral{color:var(--text)}
+  .kpi-sub{font-size:10px;color:var(--text-muted);margin-top:3px}
+  .chart-section{padding:11px 13px;border-bottom:1px solid var(--border)}
+  .section-title{font-size:11px;font-weight:600;color:var(--text-muted);text-transform:uppercase;letter-spacing:.6px;margin-bottom:7px}
+  .chart-legend{display:flex;gap:14px;margin-bottom:5px;flex-wrap:wrap}
+  .legend-item{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--text-muted)}
+  .legend-sq{width:10px;height:10px;border-radius:2px;flex-shrink:0}
+  .legend-line{width:16px;height:2px;border-radius:1px;flex-shrink:0}
+  .chart-wrap{position:relative;width:100%;height:210px}
+  .search-row{display:flex;align-items:center;gap:8px;padding:9px 13px 6px}
+  .search-wrap{position:relative;flex:1}
+  .search-wrap svg{position:absolute;left:9px;top:50%;transform:translateY(-50%);width:14px;height:14px;color:var(--text-muted);pointer-events:none}
+  .search-input{width:100%;padding:6px 10px 6px 30px;border:1px solid var(--border);border-radius:7px;background:var(--card-inner);color:var(--text);font-size:12px;font-family:var(--font);outline:none;transition:border-color .2s,box-shadow .2s}
+  .search-input:focus{border-color:#1e6feb;box-shadow:0 0 0 3px rgba(30,111,235,.1)}
+  .search-input.ndf-search:focus{border-color:#0e9e72;box-shadow:0 0 0 3px rgba(14,158,114,.1)}
+  .search-count{font-size:11px;color:var(--text-muted);white-space:nowrap;flex-shrink:0}
+  .table-section{padding:0 13px 11px}
+  .table-scroll{overflow-x:auto;max-height:250px;overflow-y:auto}
+  table{width:100%;border-collapse:collapse;font-size:11.5px}
+  thead th{position:sticky;top:0;background:#f0f4fa;color:var(--text-muted);font-weight:600;padding:6px 9px;text-align:left;border-bottom:1px solid var(--border);white-space:nowrap}
+  thead th.rh{background:#edf7f3}
+  tbody tr{transition:background .12s}
+  tbody tr:hover{background:#f7f9fc}
+  tbody tr.hidden-row{display:none}
+  tbody td{padding:5px 9px;border-bottom:1px solid #f0f2f5;color:var(--text);white-space:nowrap}
+  .badge{display:inline-block;border-radius:4px;padding:2px 8px;font-size:11px;font-weight:600}
+  .badge-defect{background:#fde8e8;color:#c0392b}
+  .badge-ndf{background:#e8f4fd;color:#2471a3}
+  .badge-rate{background:#fef9e7;color:#9a6a00}
+  .loading{text-align:center;padding:22px;color:var(--text-muted);font-style:italic;font-size:13px}
+  .no-results{text-align:center;padding:16px;color:var(--text-muted);font-size:12px}
+  mark{background:#fff176;color:inherit;border-radius:2px;padding:0 1px}
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-top">
+    <h1>📊 Top5 <span>Overview</span> — Repair Dashboard</h1>
+  </div>
+
+  <!-- ── Source bar ── -->
+  <div class="source-bar">
+    <!-- SharePoint URL input -->
+    <div class="sp-input-wrap">
+      <input class="sp-input" type="text" id="spUrl"
+        placeholder="📎 วาง SharePoint link ที่นี่แล้วกด Load..."
+        value="https://deltao365-my.sharepoint.com/:x:/r/personal/somkhame_deltaww_com/_layouts/15/Doc.aspx?sourcedoc=%7BD860EF19-B602-4A52-9263-94326AC32FCC%7D&file=Daily_report_GGL%20(Don%27t%20remove).xlsx&wdLOR=c2A4636DC-0E69-4F11-9217-B6D4D81E8FE2&fromShare=true&action=default&mobileredirect=true">
+      <button class="btn-sp" id="btnLoad" onclick="loadFromSharePoint()">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        Load from SharePoint
+      </button>
+    </div>
+
+    <span class="src-divider">หรือ</span>
+
+    <!-- File upload fallback -->
+    <div class="upload-strip" id="dropZone"
+         onclick="document.getElementById('fileInput').click()"
+         ondragover="event.preventDefault();this.classList.add('drag-over')"
+         ondragleave="this.classList.remove('drag-over')"
+         ondrop="handleDrop(event)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+        <path d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M12 4v12M8 8l4-4 4 4"/>
+      </svg>
+      <span class="up-label" id="upLabel">Upload <strong>Excel</strong></span>
+      <span class="file-badge" id="fileBadge"></span>
+      <input type="file" id="fileInput" accept=".xlsx,.xls" onchange="loadFile(this.files[0])">
+    </div>
+
+    <span class="sp-status" id="spStatus"></span>
+  </div>
+
+  <!-- Filter bar -->
+  <div class="filter-bar">
+    <div class="filter-group"><label>Start:</label><input type="date" id="startDate"></div>
+    <div class="filter-group"><label>End:</label><input type="date" id="endDate"></div>
+    <div class="filter-group">
+      <label>Model:</label>
+      <select id="modelSelect"><option value="">-- All Models --</option></select>
+    </div>
+    <button class="btn-apply" onclick="applyFilter()">Apply</button>
+    <button class="btn-clear" onclick="clearFilter()">Clear</button>
+    <button class="btn-reload" onclick="reloadSource()" title="Reload จาก source เดิม">🔄 Reload</button>
+  </div>
+</div>
+
+<div class="main">
+  <div id="debugBar"></div>
+  <div class="columns">
+
+    <!-- LEFT: Defect -->
+    <div class="panel">
+      <div class="panel-header left"><div class="dot dot-left"></div><h2>Defect Analysis (excl. NDF &amp; SCRAP)</h2></div>
+      <div class="kpi-row">
+        <div class="kpi-card"><div class="kpi-label">Total Defect</div><div class="kpi-value left" id="kpiTotalDefect">—</div><div class="kpi-sub">excl. NDF &amp; SCRAP</div></div>
+        <div class="kpi-card"><div class="kpi-label">Failure Rate %</div><div class="kpi-value left" id="kpiFailureRate">—</div><div class="kpi-sub">Defect / Act. Output</div></div>
+        <div class="kpi-card"><div class="kpi-label">Act. Output</div><div class="kpi-value neutral" id="kpiActOutputL">—</div><div class="kpi-sub">PD Amount (filtered)</div></div>
+      </div>
+      <div class="chart-section">
+        <div class="section-title">Top5 Station — Defect Count + Failure Rate %</div>
+        <div class="chart-legend">
+          <span class="legend-item"><span class="legend-sq" style="background:#1e6febbb"></span>Total Defect</span>
+          <span class="legend-item"><span class="legend-line" style="background:#ef9f27"></span>Failure Rate %</span>
+        </div>
+        <div class="chart-wrap"><canvas id="chartDefect"></canvas></div>
+      </div>
+      <div class="table-section">
+        <div class="section-title" style="padding-top:11px">Defect Detail Table</div>
+        <div class="search-row">
+          <div class="search-wrap">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
+            <input class="search-input" type="text" id="searchDefect" placeholder="ค้นหา Station, Root Cause, Location Defect..." oninput="filterTable('defect')">
+          </div>
+          <span class="search-count" id="countDefect"></span>
+        </div>
+        <div class="table-scroll">
+          <table>
+            <thead><tr>
+              <th>Station</th><th>Root Cause</th><th>Location Defect</th>
+              <th style="text-align:center">Total Defect</th><th style="text-align:center">Failure Rate %</th>
+            </tr></thead>
+            <tbody id="tbodyDefect"><tr><td colspan="5" class="loading">โหลดไฟล์ Excel หรือกด Load from SharePoint</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- RIGHT: NDF -->
+    <div class="panel">
+      <div class="panel-header right"><div class="dot dot-right"></div><h2>NDF Analysis</h2></div>
+      <div class="kpi-row">
+        <div class="kpi-card"><div class="kpi-label">Total NDF</div><div class="kpi-value right" id="kpiTotalNDF">—</div><div class="kpi-sub">Root Cause = NDF</div></div>
+        <div class="kpi-card"><div class="kpi-label">NDF Rate %</div><div class="kpi-value right" id="kpiNDFRate">—</div><div class="kpi-sub">NDF / Act. Output</div></div>
+        <div class="kpi-card"><div class="kpi-label">Act. Output</div><div class="kpi-value neutral" id="kpiActOutputR">—</div><div class="kpi-sub">PD Amount (filtered)</div></div>
+      </div>
+      <div class="chart-section">
+        <div class="section-title">Top5 Station — NDF Count + NDF Rate %</div>
+        <div class="chart-legend">
+          <span class="legend-item"><span class="legend-sq" style="background:#0e9e72bb"></span>Total NDF</span>
+          <span class="legend-item"><span class="legend-line" style="background:#e24b4a"></span>NDF Rate %</span>
+        </div>
+        <div class="chart-wrap"><canvas id="chartNDF"></canvas></div>
+      </div>
+      <div class="table-section">
+        <div class="section-title" style="padding-top:11px">NDF Detail Table</div>
+        <div class="search-row">
+          <div class="search-wrap">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
+            <input class="search-input ndf-search" type="text" id="searchNDF" placeholder="ค้นหา Station, Item Test, Root Cause, Location Defect..." oninput="filterTable('ndf')">
+          </div>
+          <span class="search-count" id="countNDF"></span>
+        </div>
+        <div class="table-scroll">
+          <table>
+            <thead><tr>
+              <th class="rh">Station</th><th class="rh">Item Test</th><th class="rh">Root Cause</th><th class="rh">Location Defect</th>
+              <th class="rh" style="text-align:center">Total NDF</th><th class="rh" style="text-align:center">NDF Rate %</th>
+            </tr></thead>
+            <tbody id="tbodyNDF"><tr><td colspan="6" class="loading">โหลดไฟล์ Excel หรือกด Load from SharePoint</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+/* ================================================================
+   STATE
+================================================================ */
+let rawSummary  = [];
+let rawPD       = [];
+let actColName  = null;
+let lastSource  = null;   // 'sharepoint' | 'file'
+let lastSpUrl   = '';
+
+/* ================================================================
+   SHAREPOINT URL → DOWNLOAD URL
+   แปลง sharing link เป็น direct download URL
+================================================================ */
+function toDownloadUrl(sharingUrl){
+  try{
+    const u = new URL(sharingUrl);
+    const host = u.hostname;           // deltao365-my.sharepoint.com
+    const path = u.pathname;           // /personal/.../Doc.aspx ...
+
+    /* วิธีที่ 1: ถ้าเป็น Doc.aspx แปลงเป็น download endpoint */
+    if(path.includes('Doc.aspx') || path.includes('/_layouts/')){
+      /* ดึง sourcedoc GUID */
+      const sd = u.searchParams.get('sourcedoc') || u.searchParams.get('sourcedoc');
+      const file = u.searchParams.get('file') || '';
+      if(sd){
+        /* SharePoint download URL format */
+        const guid = sd.replace(/[{}]/g,'');
+        /* สร้าง URL แบบ download=1 */
+        const dlUrl = `https://${host}${path.replace('Doc.aspx','download.aspx')}?UniqueId=${guid}&Translate=false&download=1`;
+        return dlUrl;
+      }
+    }
+
+    /* วิธีที่ 2: เพิ่ม download=1 parameter */
+    const copy = new URL(sharingUrl);
+    copy.searchParams.set('download','1');
+    return copy.toString();
+  }catch(e){
+    return sharingUrl + (sharingUrl.includes('?') ? '&' : '?') + 'download=1';
+  }
+}
+
+/* ================================================================
+   LOAD FROM SHAREPOINT
+================================================================ */
+async function loadFromSharePoint(){
+  const rawUrl = document.getElementById('spUrl').value.trim();
+  if(!rawUrl){ setStatus('error','⚠ กรุณาวาง SharePoint link ก่อน'); return; }
+
+  setStatus('loading','⏳ กำลังโหลดจาก SharePoint...');
+  document.getElementById('btnLoad').disabled = true;
+
+  try{
+    const dlUrl = toDownloadUrl(rawUrl);
+    console.log('[SharePoint] download URL:', dlUrl);
+
+    const resp = await fetch(dlUrl, {
+      credentials: 'include',          /* ส่ง cookie Microsoft ที่ login อยู่ */
+      headers: { 'Accept': 'application/octet-stream, */*' },
+      mode: 'cors'
+    });
+
+    if(!resp.ok){
+      throw new Error(`HTTP ${resp.status} ${resp.statusText} — กรุณาตรวจสอบว่าล็อกอิน Microsoft 365 อยู่ในแท็บเดียวกัน`);
+    }
+
+    const arrayBuf = await resp.arrayBuffer();
+    lastSource = 'sharepoint';
+    lastSpUrl  = rawUrl;
+    processWorkbook(arrayBuf, 'SharePoint: Daily_report_GGL.xlsx');
+    setStatus('ok','✅ โหลดสำเร็จจาก SharePoint');
+  }catch(err){
+    console.error('[SharePoint error]', err);
+    /* ถ้า CORS บล็อก ให้แนะนำ fallback */
+    if(err.message.includes('CORS') || err.message.includes('Failed to fetch') || err.name === 'TypeError'){
+      setStatus('error',
+        '❌ CORS บล็อก — ลองวิธีนี้: เปิด SharePoint ใน tab เดิม แล้ว <b>Download</b> ไฟล์มา แล้วใช้ปุ่ม Upload แทน'
+      );
+    }else{
+      setStatus('error', '❌ '+err.message);
+    }
+  }finally{
+    document.getElementById('btnLoad').disabled = false;
+  }
+}
+
+/* ================================================================
+   RELOAD — โหลดซ้ำจาก source เดิม
+================================================================ */
+function reloadSource(){
+  if(lastSource === 'sharepoint') loadFromSharePoint();
+  else setStatus('error','⚠ ยังไม่ได้โหลดจาก SharePoint — ใช้ปุ่ม Load from SharePoint ก่อน');
+}
+
+/* ================================================================
+   SET STATUS BAR
+================================================================ */
+function setStatus(type, msg){
+  const el = document.getElementById('spStatus');
+  el.className = 'sp-status ' + type;
+  el.innerHTML = msg;
+}
+
+/* ================================================================
+   DRAG & DROP + FILE UPLOAD
+================================================================ */
+function handleDrop(e){
+  e.preventDefault();
+  document.getElementById('dropZone').classList.remove('drag-over');
+  const f = e.dataTransfer.files[0];
+  if(f) loadFile(f);
+}
+function loadFile(file){
+  if(!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    lastSource = 'file';
+    processWorkbook(ev.target.result, file.name);
+    document.getElementById('upLabel').style.display = 'none';
+    const badge = document.getElementById('fileBadge');
+    badge.textContent = '✓ '+file.name;
+    badge.style.display = 'inline-flex';
+    setStatus('ok', '✅ โหลดจากไฟล์: '+file.name);
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+/* ================================================================
+   PROCESS WORKBOOK  (ใช้ร่วมกันทั้ง SharePoint และ upload)
+================================================================ */
+function processWorkbook(arrayBuffer, sourceName){
+  try{
+    const wb = XLSX.read(arrayBuffer, { type:'array', cellDates:false, raw:true });
+
+    const sName = wb.SheetNames.find(s => s.trim().toLowerCase() === 'summary_data_base');
+    const pName = wb.SheetNames.find(s => s.trim().toLowerCase() === 'pd amount');
+    if(!sName){ alert('ไม่พบ sheet "Summary_Data_base"\nSheets: '+wb.SheetNames.join(', ')); return; }
+    if(!pName){ alert('ไม่พบ sheet "PD Amount"\nSheets: '+wb.SheetNames.join(', ')); return; }
+
+    rawSummary = XLSX.utils.sheet_to_json(wb.Sheets[sName], { defval:'' });
+    rawPD      = XLSX.utils.sheet_to_json(wb.Sheets[pName], { defval:'' });
+    actColName = detectActCol();
+
+    /* Console diagnostics */
+    console.group('=== Workbook Processed: '+sourceName+' ===');
+    console.log('PD columns:',      rawPD.length      ? Object.keys(rawPD[0])      : '(empty)');
+    console.log('Summary columns:', rawSummary.length ? Object.keys(rawSummary[0]) : '(empty)');
+    console.log('Act.Output col:', actColName);
+    if(rawPD.length){
+      const raw = getRaw(rawPD[0],'Date_Act_Output','Date Act Output','Date','date');
+      console.log('PD date[0] raw:', raw, typeof raw, '→', getPDDate(rawPD[0]));
+    }
+    if(rawSummary.length){
+      const raw = getRaw(rawSummary[0],'D/M/Y','D');
+      console.log('Summary date[0] raw:', raw, typeof raw, '→', getSummaryDate(rawSummary[0]));
+    }
+    console.groupEnd();
+
+    document.getElementById('debugBar').style.display = 'block';
+    populateFilters();
+    renderDashboard();
+  }catch(err){
+    alert('Error processing workbook: '+err.message);
+    console.error(err);
+  }
+}
+
+/* ================================================================
+   HELPERS
+================================================================ */
+function p2(n){ return String(n).padStart(2,'0'); }
+function p4(n){ return String(n).padStart(4,'0'); }
+function escH(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function escR(s){ return s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'); }
+
+function getRaw(row,...names){
+  for(const n of names){
+    const k = Object.keys(row).find(k=>k.trim().toLowerCase()===n.trim().toLowerCase());
+    if(k!==undefined && row[k]!==undefined && row[k]!=='') return row[k];
+  }
+  return undefined;
+}
+function getStr(row,...names){
+  const v = getRaw(row,...names);
+  return v===undefined ? '' : String(v).trim();
+}
+
+function serialToISO(serial){
+  if(typeof serial!=='number'||serial<1) return null;
+  const d = new Date(Date.UTC(1899,11,30)+Math.round(serial)*86400000);
+  if(isNaN(d)) return null;
+  return p4(d.getUTCFullYear())+'-'+p2(d.getUTCMonth()+1)+'-'+p2(d.getUTCDate());
+}
+
+function parseDate(val){
+  if(val===null||val===undefined||val==='') return null;
+  if(typeof val==='number') return serialToISO(val);
+  if(val instanceof Date){ if(isNaN(val)) return null; return p4(val.getFullYear())+'-'+p2(val.getMonth()+1)+'-'+p2(val.getDate()); }
+  const s = String(val).trim(); if(!s) return null;
+  /* string ตัวเลขล้วน = serial */
+  if(/^\d{4,6}$/.test(s)){ const n=parseInt(s,10); if(n>1000) return serialToISO(n); }
+  /* M/D/YYYY */
+  let m=s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);
+  if(m){ let mo=parseInt(m[1],10),dy=parseInt(m[2],10),yr=parseInt(m[3],10); if(yr<100)yr+=2000; if(mo<1||mo>12||dy<1||dy>31)return null; return p4(yr)+'-'+p2(mo)+'-'+p2(dy); }
+  /* YYYY-MM-DD */
+  if(/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  return null;
+}
+
+function getPDDate(row){
+  return parseDate(getRaw(row,'Date_Act_Output','Date Act Output','Date_Act Output','date_act_output','Date','date','DATE'));
+}
+function getSummaryDate(row){
+  let v=getRaw(row,'D/M/Y'); if(v!==undefined){const r=parseDate(v);if(r)return r;}
+  v=getRaw(row,'D'); if(v!==undefined){const r=parseDate(v);if(r)return r;}
+  const colD=getRaw(row,'D'),colM=getRaw(row,'M'),colY=getRaw(row,'Y');
+  if(colD!==undefined&&colM!==undefined&&colY!==undefined){
+    const d=parseInt(colD,10),mo=parseInt(colM,10),yr=parseInt(colY,10);
+    if(!isNaN(d)&&!isNaN(mo)&&!isNaN(yr)&&mo>=1&&mo<=12&&d>=1&&d<=31) return p4(yr)+'-'+p2(mo)+'-'+p2(d);
+  }
+  v=getRaw(row,'Date','date','DATE'); if(v!==undefined){const r=parseDate(v);if(r)return r;}
+  return null;
+}
+function detectActCol(){
+  if(!rawPD.length) return null;
+  const want=['act. output','act output','actoutput','actual output','act_output'];
+  return Object.keys(rawPD[0]).find(k=>want.includes(k.trim().toLowerCase()))||null;
+}
+
+/* ================================================================
+   FILTERS
+================================================================ */
+function populateFilters(){
+  const dates=rawPD.map(r=>getPDDate(r)).filter(Boolean).sort();
+  if(dates.length){ document.getElementById('startDate').value=dates[0]; document.getElementById('endDate').value=dates[dates.length-1]; }
+  const models=[...new Set(rawPD.map(r=>getStr(r,'Model2','model2','Model 2','MODEL2')).filter(Boolean))].sort();
+  const sel=document.getElementById('modelSelect');
+  sel.innerHTML='<option value="">-- All Models --</option>';
+  models.forEach(m=>{ const o=document.createElement('option'); o.value=m; o.textContent=m; sel.appendChild(o); });
+}
+function getFilteredPD(){
+  const start=document.getElementById('startDate').value, end=document.getElementById('endDate').value, model=document.getElementById('modelSelect').value;
+  return rawPD.filter(r=>{
+    const d=getPDDate(r);
+    if(d){ if(start&&d<start)return false; if(end&&d>end)return false; }
+    if(model&&getStr(r,'Model2','model2','Model 2','MODEL2')!==model)return false;
+    return true;
+  });
+}
+function getActOutput(rows){
+  let sum=0;
+  rows.forEach(r=>{ let v=actColName?r[actColName]:undefined; if(v===undefined)v=getRaw(r,'Act. Output','Act Output','ActOutput','Actual Output','act. output','act output'); const n=parseFloat(String(v===undefined?'':v).replace(/,/g,'')); if(!isNaN(n))sum+=n; });
+  return sum;
+}
+function getFilteredSummary(){
+  const start=document.getElementById('startDate').value, end=document.getElementById('endDate').value, selModel=document.getElementById('modelSelect').value;
+  return rawSummary.filter(r=>{
+    const ds=getSummaryDate(r);
+    if(ds){ if(start&&ds<start)return false; if(end&&ds>end)return false; }
+    if(selModel&&getStr(r,'Model','model','MODEL')!==selModel)return false;
+    return true;
+  });
+}
+
+function applyFilter(){ document.getElementById('searchDefect').value=''; document.getElementById('searchNDF').value=''; renderDashboard(); }
+function clearFilter(){
+  document.getElementById('modelSelect').value=''; document.getElementById('searchDefect').value=''; document.getElementById('searchNDF').value='';
+  const dates=rawPD.map(r=>getPDDate(r)).filter(Boolean).sort();
+  if(dates.length){ document.getElementById('startDate').value=dates[0]; document.getElementById('endDate').value=dates[dates.length-1]; }
+  renderDashboard();
+}
+
+/* ================================================================
+   TABLE SEARCH
+================================================================ */
+function filterTable(type){
+  const q=document.getElementById(type==='defect'?'searchDefect':'searchNDF').value.trim().toLowerCase();
+  const tbody=document.getElementById(type==='defect'?'tbodyDefect':'tbodyNDF');
+  const countEl=document.getElementById(type==='defect'?'countDefect':'countNDF');
+  const rows=Array.from(tbody.querySelectorAll('tr[data-search]'));
+  let visible=0;
+  rows.forEach(tr=>{ const match=!q||tr.getAttribute('data-search').includes(q); tr.classList.toggle('hidden-row',!match); if(match){visible++;hlRow(tr,q);} });
+  const nr=tbody.querySelector('.no-results-row'); if(nr)nr.remove();
+  if(visible===0&&rows.length>0){ const tr=document.createElement('tr'); tr.className='no-results-row'; tr.innerHTML=`<td colspan="${type==='defect'?5:6}" class="no-results">🔍 ไม่พบ "<strong>${escH(q)}</strong>"</td>`; tbody.appendChild(tr); }
+  countEl.textContent=q?`${visible}/${rows.length} รายการ`:`${rows.length} รายการ`;
+}
+function hlRow(tr,q){
+  Array.from(tr.cells).forEach(td=>{ const orig=td.getAttribute('data-orig'); if(orig===null)return; const badge=td.getAttribute('data-badge'); const content=q?escH(orig).replace(new RegExp('('+escR(q)+')','gi'),'<mark>$1</mark>'):escH(orig); td.innerHTML=badge?`<span class="badge ${badge}">${content}</span>`:content; });
+}
+
+/* ================================================================
+   RENDER
+================================================================ */
+function renderDashboard(){
+  const filteredPD=getFilteredPD(), filteredSum=getFilteredSummary(), actOutput=getActOutput(filteredPD);
+  const defectRows=filteredSum.filter(r=>{ const rc=getStr(r,'Root cause','Root Cause').toUpperCase(); return rc!=='NDF'&&rc!=='SCRAP'; });
+  const ndfRows=filteredSum.filter(r=>getStr(r,'Root cause','Root Cause').toUpperCase()==='NDF');
+  const totalDefect=defectRows.length, totalNDF=ndfRows.length;
+  const failRate=actOutput>0?(totalDefect/actOutput*100):0, ndfRate=actOutput>0?(totalNDF/actOutput*100):0;
+
+  document.getElementById('kpiTotalDefect').textContent=totalDefect.toLocaleString();
+  document.getElementById('kpiFailureRate').textContent=failRate.toFixed(2)+'%';
+  document.getElementById('kpiActOutputL').textContent=actOutput.toLocaleString();
+  document.getElementById('kpiTotalNDF').textContent=totalNDF.toLocaleString();
+  document.getElementById('kpiNDFRate').textContent=ndfRate.toFixed(2)+'%';
+  document.getElementById('kpiActOutputR').textContent=actOutput.toLocaleString();
+
+  /* Debug bar */
+  const dbg=document.getElementById('debugBar');
+  if(dbg&&rawPD.length){
+    const pdRaw=getRaw(rawPD[0],'Date_Act_Output','Date Act Output','Date','date');
+    const smRaw=rawSummary.length?(getRaw(rawSummary[0],'D/M/Y')??getRaw(rawSummary[0],'D')):undefined;
+    dbg.innerHTML=`📋 <b>PD rows:</b> ${filteredPD.length} &nbsp;|&nbsp; <b>Summary rows:</b> ${filteredSum.length} &nbsp;|&nbsp; <b>Act.Output col:</b> <code>${actColName||'⚠ ไม่พบ'}</code><br>`+
+      `🗓 <b>PD date[0]:</b> raw=<code>${pdRaw}</code>(${typeof pdRaw}) → <code>${getPDDate(rawPD[0])||'null'}</code> &nbsp;|&nbsp; `+
+      `<b>Summary date[0]:</b> raw=<code>${smRaw}</code>(${typeof smRaw}) → <code>${rawSummary.length?getSummaryDate(rawSummary[0])||'null':'—'}</code>`;
+  }
+
+  const defByStation={};
+  defectRows.forEach(r=>{ const s=getStr(r,'Station')||'Unknown'; defByStation[s]=(defByStation[s]||0)+1; });
+  const ndfByStation={};
+  ndfRows.forEach(r=>{ const s=getStr(r,'Station')||'Unknown'; ndfByStation[s]=(ndfByStation[s]||0)+1; });
+  renderBarChart('chartDefect',Object.entries(defByStation).sort((a,b)=>b[1]-a[1]).slice(0,5),actOutput,'#1e6feb','#ef9f27','Total Defect','Failure Rate %');
+  renderBarChart('chartNDF',   Object.entries(ndfByStation).sort((a,b)=>b[1]-a[1]).slice(0,5),actOutput,'#0e9e72','#e24b4a','Total NDF',   'NDF Rate %');
+
+  /* Defect table */
+  const defMap={};
+  defectRows.forEach(r=>{ const k=[getStr(r,'Station')||'?',getStr(r,'Root cause','Root Cause')||'?',getStr(r,'Location defect','Location Defect')||'?'].join('||'); defMap[k]=(defMap[k]||0)+1; });
+  const defRows2=Object.entries(defMap).map(([k,cnt])=>{ const[st,rc,ld]=k.split('||'); return{st,rc,ld,cnt,fr:actOutput>0?(cnt/actOutput*100).toFixed(2)+'%':'0.00%'}; }).sort((a,b)=>b.cnt-a.cnt).slice(0,30);
+  const tbD=document.getElementById('tbodyDefect');
+  tbD.innerHTML=defRows2.length?defRows2.map(r=>`<tr data-search="${[r.st,r.rc,r.ld,String(r.cnt),r.fr].join(' ').toLowerCase().replace(/"/g,'&quot;')}"><td data-orig="${escH(r.st)}">${escH(r.st)}</td><td data-orig="${escH(r.rc)}">${escH(r.rc)}</td><td data-orig="${escH(r.ld)}">${escH(r.ld)}</td><td style="text-align:center" data-orig="${r.cnt}" data-badge="badge-defect"><span class="badge badge-defect">${r.cnt}</span></td><td style="text-align:center" data-orig="${escH(r.fr)}" data-badge="badge-rate"><span class="badge badge-rate">${escH(r.fr)}</span></td></tr>`).join(''):'<tr><td colspan="5" class="loading">No data</td></tr>';
+  document.getElementById('countDefect').textContent=defRows2.length?defRows2.length+' รายการ':'';
+
+  /* NDF table */
+  const ndfMap={};
+  ndfRows.forEach(r=>{ const k=[getStr(r,'Station')||'?',getStr(r,'Item test','Item Test')||'?',getStr(r,'Root cause','Root Cause')||'?',getStr(r,'Location defect','Location Defect')||'?'].join('||'); ndfMap[k]=(ndfMap[k]||0)+1; });
+  const ndfRows2=Object.entries(ndfMap).map(([k,cnt])=>{ const[st,it,rc,ld]=k.split('||'); return{st,it,rc,ld,cnt,nr:actOutput>0?(cnt/actOutput*100).toFixed(2)+'%':'0.00%'}; }).sort((a,b)=>b.cnt-a.cnt).slice(0,30);
+  const tbN=document.getElementById('tbodyNDF');
+  tbN.innerHTML=ndfRows2.length?ndfRows2.map(r=>`<tr data-search="${[r.st,r.it,r.rc,r.ld,String(r.cnt),r.nr].join(' ').toLowerCase().replace(/"/g,'&quot;')}"><td data-orig="${escH(r.st)}">${escH(r.st)}</td><td data-orig="${escH(r.it)}">${escH(r.it)}</td><td data-orig="${escH(r.rc)}">${escH(r.rc)}</td><td data-orig="${escH(r.ld)}">${escH(r.ld)}</td><td style="text-align:center" data-orig="${r.cnt}" data-badge="badge-ndf"><span class="badge badge-ndf">${r.cnt}</span></td><td style="text-align:center" data-orig="${escH(r.nr)}" data-badge="badge-rate"><span class="badge badge-rate">${escH(r.nr)}</span></td></tr>`).join(''):'<tr><td colspan="6" class="loading">No NDF data</td></tr>';
+  document.getElementById('countNDF').textContent=ndfRows2.length?ndfRows2.length+' รายการ':'';
+}
+
+/* ================================================================
+   CHART
+================================================================ */
+function renderBarChart(id,data,actOutput,barColor,lineColor,barLabel,lineLabel){
+  const canvas=document.getElementById(id); const ex=Chart.getChart(canvas); if(ex)ex.destroy();
+  new Chart(canvas,{data:{labels:data.map(d=>d[0]),datasets:[
+    {type:'bar',label:barLabel,data:data.map(d=>d[1]),backgroundColor:barColor+'bb',borderColor:barColor,borderWidth:1.5,borderRadius:5,yAxisID:'y'},
+    {type:'line',label:lineLabel,data:data.map(d=>actOutput>0?parseFloat((d[1]/actOutput*100).toFixed(2)):0),borderColor:lineColor,backgroundColor:lineColor+'22',pointBackgroundColor:lineColor,pointRadius:4,pointHoverRadius:6,borderWidth:2,tension:.3,fill:false,yAxisID:'y2'}
+  ]},options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>c.dataset.type==='line'?` ${c.dataset.label}: ${c.parsed.y.toFixed(2)}%`:` ${c.dataset.label}: ${c.parsed.y}`}}},scales:{x:{grid:{display:false},ticks:{color:'#6c7a8d',font:{size:11},maxRotation:30,autoSkip:false}},y:{position:'left',title:{display:true,text:'Count',color:'#6c7a8d',font:{size:11}},ticks:{color:'#6c7a8d',font:{size:11}},grid:{color:'#e8ecf0'},beginAtZero:true},y2:{position:'right',title:{display:true,text:'Rate %',color:lineColor,font:{size:11}},ticks:{color:lineColor,font:{size:11},callback:v=>v.toFixed(2)+'%'},grid:{display:false},beginAtZero:true}}}});
+}
+</script>
+</body>
+</html>
